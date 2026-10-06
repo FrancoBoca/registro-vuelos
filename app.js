@@ -69,8 +69,30 @@ const DB = (() => {
   return {
     todos: () => operar('readonly', s => s.getAll()),
     guardar: r => operar('readwrite', s => s.put(r)),
-    eliminar: id => operar('readwrite', s => s.delete(id)),
     guardarVarios: lista => operar('readwrite', s => { lista.forEach(r => s.put(r)); }),
+    // Marca como subidos los vuelos que no cambiaron mientras se enviaban.
+    marcarSubidos: lista => operar('readwrite', s => {
+      for (const r of lista) {
+        const req = s.get(r.id);
+        req.onsuccess = () => {
+          const actual = req.result;
+          if (actual && actual.updated_date === r.updated_date) s.put({ ...actual, _subido: r.updated_date });
+        };
+      }
+    }),
+    // Para cada vuelo remoto, decidir(local, remoto) devuelve lo que hay que guardar o null para no tocarlo.
+    fusionar: (remotos, decidir) => {
+      let cambios = 0;
+      return operar('readwrite', s => {
+        for (const remoto of remotos) {
+          const req = s.get(remoto.id);
+          req.onsuccess = () => {
+            const nuevo = decidir(req.result, remoto);
+            if (nuevo) { s.put(nuevo); cambios++; }
+          };
+        }
+      }).then(() => cambios);
+    },
   };
 })();
 
@@ -127,6 +149,20 @@ const estado = { registros: [], cargando: true, editando: null, filtro: 'todos',
 function ordenar() {
   const clave = r => r.created_date || r.fecha || '';
   estado.registros.sort((a, b) => clave(b).localeCompare(clave(a)));
+}
+
+// Los vuelos eliminados quedan en la base marcados con deleted_at para que el borrado
+// llegue a los otros dispositivos; en pantalla no se muestran.
+async function recargarDesdeDB() {
+  estado.registros = (await DB.todos()).filter(r => !r.deleted_at);
+  ordenar();
+  actualizarSugerencias();
+  render();
+}
+
+// Avisa a la sincronización que hay cambios locales para subir.
+function avisarCambio() {
+  if (typeof Sync !== 'undefined') Sync.programar();
 }
 
 // ---------- Búsqueda ----------
@@ -189,11 +225,13 @@ function tarjeta(r) {
   const editando = estado.editando && estado.editando.id === r.id;
   const items = CAMPOS_TARJETA.map(c =>
     `<div><dt>${c.label}</dt><dd>${vacio(r[c.key]) ? '-' : marcar(r[c.key], c.key)}</dd></div>`).join('');
+  const pendiente = typeof Sync !== 'undefined' && Sync.activo() && Sync.pendiente(r)
+    ? `<span class="pend" title="Todavía no se subió a la nube">${icono('cloud-upload')}Pendiente</span>` : '';
   return `<article class="reg${editando ? ' reg-editando' : ''}" data-id="${esc(r.id)}">
     <div class="reg-head">
       <div class="reg-titulo">
         <h3>Vuelo N° ${marcar(r.numero_vuelo || '-', 'numero_vuelo')}</h3>
-        <p class="reg-fecha">${icono('calendar')}<span>${marcar(fechaAR(r.fecha), 'fecha')}</span></p>
+        <p class="reg-fecha">${icono('calendar')}<span>${marcar(fechaAR(r.fecha), 'fecha')}</span>${pendiente}</p>
       </div>
       <div class="reg-acciones">
         <button type="button" class="btn btn-outline btn-sm" data-accion="editar">${icono('pencil')}Editar</button>
@@ -339,6 +377,7 @@ form.addEventListener('submit', async e => {
     salirEdicion();
     actualizarSugerencias();
     render();
+    avisarCambio();
   } catch (err) {
     console.error(err);
     toast('No se pudo guardar el registro', 'error');
@@ -474,12 +513,14 @@ $('#btn-pdf-todos').addEventListener('click', () => {
 async function eliminar(r) {
   if (!confirm(`¿Eliminar el vuelo N° ${r.numero_vuelo || '-'}? Esta acción no se puede deshacer.`)) return;
   try {
-    await DB.eliminar(r.id);
+    const ahora = new Date().toISOString();
+    await DB.guardar({ ...r, deleted_at: ahora, updated_date: ahora });
     estado.registros = estado.registros.filter(x => x.id !== r.id);
     if (estado.editando && estado.editando.id === r.id) salirEdicion();
     actualizarSugerencias();
     render();
     toast('Registro eliminado');
+    avisarCambio();
   } catch (err) {
     console.error(err);
     toast('No se pudo eliminar el registro', 'error');
@@ -534,7 +575,8 @@ function limpiarRegistro(x) {
 
 $('#btn-exportar').addEventListener('click', () => {
   if (!estado.registros.length) { toast('No hay registros para exportar', 'error'); return; }
-  const datos = { app: 'registro-vuelos', version: 1, exportado: new Date().toISOString(), registros: estado.registros };
+  const registros = estado.registros.map(({ _subido, ...r }) => r);
+  const datos = { app: 'registro-vuelos', version: 1, exportado: new Date().toISOString(), registros };
   const blob = new Blob([JSON.stringify(datos, null, 2)], { type: 'application/json' });
   entregarArchivo(blob, `respaldo-vuelos-${hoyISO()}.json`);
 });
@@ -555,17 +597,18 @@ $('#archivo-importar').addEventListener('change', async e => {
     .filter(x => x && typeof x === 'object' && (x.numero_vuelo || x.campo))
     .map(limpiarRegistro);
   if (!limpios.length) { toast('No se encontraron registros en el archivo', 'error'); return; }
+  // Lo importado pasa a ser la versión más nueva, así también reemplaza a la de la nube.
+  const ahora = new Date().toISOString();
+  limpios.forEach(r => { r.updated_date = ahora; });
   try {
     const existentes = new Set(estado.registros.map(r => r.id));
     const nuevos = limpios.filter(r => !existentes.has(r.id)).length;
     await DB.guardarVarios(limpios);
-    estado.registros = await DB.todos();
-    ordenar();
-    actualizarSugerencias();
-    render();
+    await recargarDesdeDB();
     $('#dlg-respaldo').close();
     toast(`${limpios.length} registro(s) importado(s) · ${nuevos} nuevo(s)`);
     pedirPersistencia();
+    avisarCambio();
   } catch (err) {
     console.error(err);
     toast('No se pudo importar el respaldo', 'error');
@@ -614,12 +657,6 @@ btnInstalar.addEventListener('click', async () => {
   $('#dlg-instalar').showModal();
 });
 
-function actualizarConexion() {
-  $('#pill-offline').hidden = navigator.onLine;
-}
-window.addEventListener('online', actualizarConexion);
-window.addEventListener('offline', actualizarConexion);
-
 // Pide al navegador que no borre los datos si el dispositivo se queda sin espacio.
 function pedirPersistencia() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -628,18 +665,16 @@ function pedirPersistencia() {
 // ---------- Inicio ----------
 async function iniciar() {
   llenarForm(leerBorrador() || {});
-  actualizarConexion();
   render();
+  estado.cargando = false;
   try {
-    estado.registros = await DB.todos();
+    await recargarDesdeDB();
   } catch (err) {
     console.error(err);
+    render();
     toast('No se pudo abrir la base de datos del dispositivo', 'error');
   }
-  estado.cargando = false;
-  ordenar();
-  actualizarSugerencias();
-  render();
+  if (typeof Sync !== 'undefined') Sync.iniciar();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker:', err));
   }

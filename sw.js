@@ -1,12 +1,13 @@
 /* Service worker: guarda la app en el dispositivo para que abra y funcione sin internet.
    Al cambiar archivos de la app, subí VERSION para forzar la actualización. */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `registro-vuelos-${VERSION}`;
 const JSPDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
 const ARCHIVOS_APP = [
   './',
   './index.html',
   './app.js',
+  './sync.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
