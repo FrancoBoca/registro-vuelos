@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Registro de Vuelos</title>
+<meta name="description" content="Carga, historial y exportación a PDF de vuelos. Funciona sin internet.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Vuelos">
+<style>
+:root{
+  --bg:#f8f8f9;--card:#fff;--fg:#0a0a0a;--muted:#f4f4f5;--muted-fg:#71717a;
+  --border:#e4e4e7;--input:#e4e4e7;--primary:#18181b;--primary-fg:#fafafa;
+  --primary-soft:rgba(24,24,27,.07);--ring:rgba(24,24,27,.15);
+  --danger:#dc2626;--danger-soft:#fef2f2;
+  --warn-bg:#fffbeb;--warn-fg:#92400e;--warn-border:#fde68a;
+  --mark:#fde68a;--mark-fg:#0a0a0a;
+  --header-bg:rgba(255,255,255,.85);--shadow:0 1px 2px rgba(0,0,0,.05);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#09090b;--card:#111113;--fg:#fafafa;--muted:#1c1c1f;--muted-fg:#a1a1aa;
+    --border:#27272a;--input:#3f3f46;--primary:#fafafa;--primary-fg:#18181b;
+    --primary-soft:rgba(250,250,250,.08);--ring:rgba(250,250,250,.2);
+    --danger:#f87171;--danger-soft:rgba(127,29,29,.35);
+    --warn-bg:#422006;--warn-fg:#fcd34d;--warn-border:#78350f;
+    --mark:#a16207;--mark-fg:#fff;
+    --header-bg:rgba(9,9,11,.8);--shadow:none;
+    color-scheme:dark;
+  }
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);
+  font:14px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;padding-bottom:env(safe-area-inset-bottom)}
+[hidden]{display:none!important}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.wrap{max-width:72rem;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+@media (min-width:640px){.wrap{padding-left:24px;padding-right:24px}}
+
+/* Encabezado */
+.topbar{position:sticky;top:0;z-index:10;background:var(--header-bg);border-bottom:1px solid var(--border);
+  -webkit-backdrop-filter:saturate(1.4) blur(10px);backdrop-filter:saturate(1.4) blur(10px);padding-top:env(safe-area-inset-top)}
+.topbar-in{display:flex;align-items:center;gap:12px;padding-top:12px;padding-bottom:12px}
+.brand{display:flex;align-items:center;gap:12px;min-width:0;flex:1}
+.brand>div{min-width:0}
+.brand-ic{width:36px;height:36px;border-radius:8px;background:var(--primary);color:var(--primary-fg);display:grid;place-items:center;flex:none}
+.brand-ic .ic{width:20px;height:20px}
+.brand h1{margin:0;font-size:18px;font-weight:600;line-height:1.2;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand p{margin:0;font-size:12px;color:var(--muted-fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-actions{display:flex;align-items:center;gap:8px;flex:none}
+.pill-offline{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:999px;
+  background:var(--warn-bg);color:var(--warn-fg);border:1px solid var(--warn-border);font-size:12px;font-weight:500}
+
+main{display:grid;gap:24px;padding-top:24px;padding-bottom:40px}
+
+/* Tarjetas */
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);padding:24px;min-width:0}
+main>.card{scroll-margin-top:84px}
+.card.editando{border-color:var(--primary);box-shadow:0 0 0 3px var(--ring)}
+.card-head{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+.head-ic{width:40px;height:40px;border-radius:999px;background:var(--primary-soft);display:grid;place-items:center;flex:none}
+.head-ic .ic{width:20px;height:20px}
+h2{margin:0;font-size:20px;font-weight:600;line-height:1.25;letter-spacing:-.01em}
+.sub{margin:4px 0 0;font-size:14px;color:var(--muted-fg)}
+
+/* Formulario */
+.grid-form{display:grid;grid-template-columns:1fr;gap:16px}
+@media (min-width:640px){.grid-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1024px){.grid-form{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.field{display:grid;gap:6px;align-content:start}
+label{font-size:14px;font-weight:500}
+input,textarea,select{width:100%;min-height:40px;padding:8px 12px;font:inherit;font-size:16px;color:var(--fg);background:var(--card);
+  border:1px solid var(--input);border-radius:8px;transition:border-color .15s,box-shadow .15s}
+@media (min-width:640px){input,textarea,select{font-size:14px}}
+textarea{min-height:60px;line-height:1.4;resize:vertical}
+input::placeholder,textarea::placeholder{color:var(--muted-fg);opacity:.75}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--muted-fg);box-shadow:0 0 0 3px var(--ring)}
+input[type=date]{-webkit-appearance:none;appearance:none;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left}
+.form-actions{grid-column:1/-1;display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;padding-top:4px}
+
+/* Botones */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border:1px solid transparent;border-radius:8px;
+  font:inherit;font-size:14px;font-weight:500;white-space:nowrap;cursor:pointer;user-select:none;-webkit-user-select:none;
+  -webkit-tap-highlight-color:transparent;transition:background .15s,opacity .15s,border-color .15s,color .15s}
+.btn:disabled{opacity:.5;pointer-events:none}
+.btn:focus-visible{outline:none;box-shadow:0 0 0 3px var(--ring)}
+.btn-primary{background:var(--primary);color:var(--primary-fg)}
+.btn-primary:hover{opacity:.9}
+.btn-outline{background:var(--card);border-color:var(--border);color:var(--fg)}
+.btn-outline:hover{background:var(--muted)}
+.btn-ghost{background:transparent;color:var(--muted-fg)}
+.btn-ghost:hover{background:var(--muted);color:var(--fg)}
+.btn-sm{height:32px;padding:0 10px;gap:6px;font-size:13px}
+.btn-sm .ic{width:14px;height:14px}
+.btn-borrar{width:32px;padding:0}
+.btn-borrar .ic{width:16px;height:16px}
+.btn-borrar:hover{color:var(--danger);background:var(--danger-soft)}
+
+/* Historial */
+.hist-head{justify-content:space-between;flex-wrap:wrap;margin-bottom:16px}
+.search{display:flex;gap:8px;margin-bottom:16px}
+.sel{position:relative;flex:none;max-width:45%}
+.sel select{-webkit-appearance:none;appearance:none;padding-right:34px;cursor:pointer;font-weight:500}
+.sel .ic{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--muted-fg);pointer-events:none}
+.search-box{position:relative;flex:1;min-width:0}
+.search-box>.ic{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted-fg);pointer-events:none}
+.search-box input{padding-left:36px;padding-right:38px}
+.search-box input::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
+.clear{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:32px;height:32px;display:grid;place-items:center;
+  border:0;border-radius:6px;background:transparent;color:var(--muted-fg);cursor:pointer}
+.clear:hover{background:var(--muted);color:var(--fg)}
+
+.grid-reg{display:grid;grid-template-columns:1fr;gap:16px}
+@media (min-width:768px){.grid-reg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.reg{min-width:0;padding:16px;background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow)}
+.reg-editando{border-color:var(--primary);box-shadow:0 0 0 2px var(--ring)}
+.reg-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--border)}
+.reg-titulo{min-width:0}
+.reg h3{margin:0;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.reg-fecha{display:flex;align-items:center;gap:6px;margin:4px 0 0;font-size:12px;color:var(--muted-fg)}
+.reg-fecha .ic{width:14px;height:14px}
+.reg-acciones{display:flex;gap:4px;flex:none}
+.reg dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:0}
+.reg dt{font-size:12px;color:var(--muted-fg)}
+.reg dd{margin:0;font-weight:500;white-space:pre-wrap;overflow-wrap:anywhere}
+mark{background:var(--mark);color:var(--mark-fg);border-radius:3px;padding:0 1px}
+
+.vacio{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:48px 16px;text-align:center;color:var(--muted-fg)}
+.vacio p{margin:0}
+.ic-xl{width:40px;height:40px;opacity:.5}
+.spinner{width:28px;height:28px;border:4px solid var(--muted);border-top-color:var(--primary);border-radius:50%;animation:girar .8s linear infinite}
+@keyframes girar{to{transform:rotate(360deg)}}
+
+/* Aviso flotante */
+.toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));z-index:50;max-width:calc(100vw - 32px);
+  padding:10px 16px;border-radius:10px;background:var(--primary);color:var(--primary-fg);font-size:14px;font-weight:500;text-align:center;
+  box-shadow:0 8px 24px rgba(0,0,0,.18);opacity:0;pointer-events:none;transform:translate(-50%,16px);transition:opacity .2s,transform .2s}
+.toast.visible{opacity:1;transform:translate(-50%,0)}
+.toast.error{background:var(--danger);color:#fff}
+
+/* Diálogos */
+dialog{width:100%;max-width:min(440px,calc(100vw - 32px));padding:24px;border:1px solid var(--border);border-radius:14px;
+  background:var(--card);color:var(--fg);box-shadow:0 20px 50px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{font-size:18px}
+dialog p,dialog li{color:var(--muted-fg)}
+dialog ol{padding-left:20px;margin:12px 0 0}
+dialog li{margin-bottom:6px}
+dialog li strong,dialog p strong{color:var(--fg);font-weight:600}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px}
+.dlg-acciones{display:grid;gap:8px;margin-top:20px}
+.inline-ic{display:inline-block;vertical-align:-3px}
+.nota{margin-top:16px;padding:12px;border-radius:8px;background:var(--muted);font-size:13px}
+
+@media (max-width:639px){
+  .form-actions .btn{flex:1}
+}
+@media (max-width:479px){
+  .card{padding:16px}
+  .brand h1{font-size:16px}
+  .hide-sm,.pill-offline span{display:none}
+  .hist-head .btn{width:100%}
+  .reg-head{flex-wrap:wrap}
+  .reg-acciones{width:100%}
+  .reg-acciones .btn{flex:1;height:38px}
+  .reg-acciones .btn-borrar{flex:none;width:44px}
+}
+@media (prefers-reduced-motion:reduce){.toast,.btn,input,textarea,select{transition:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-plane" viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+  <symbol id="i-file-down" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M12 20h.01"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/><path d="M2 8.82a15 15 0 0 1 4.177-2.643"/><path d="M22 8.82a15 15 0 0 0-11.288-3.764"/><path d="m2 2 20 20"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></symbol>
+  <symbol id="i-clipboard" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></symbol>
+</svg>
+
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <div class="brand">
+      <div class="brand-ic"><svg class="ic"><use href="#i-plane"/></svg></div>
+      <div>
+        <h1>Registro de Vuelos</h1>
+        <p>Carga, historial y exportación a PDF</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="pill-offline" id="pill-offline" title="Sin conexión: los datos se guardan en este dispositivo" hidden>
+        <svg class="ic"><use href="#i-wifi-off"/></svg><span>Sin conexión</span>
+      </span>
+      <button type="button" class="btn btn-outline btn-sm" id="btn-instalar" hidden>
+        <svg class="ic"><use href="#i-phone"/></svg>Instalar
+      </button>
+      <button type="button" class="btn btn-outline btn-sm" id="btn-respaldo" title="Respaldo de datos" aria-label="Respaldo de datos">
+        <svg class="ic"><use href="#i-db"/></svg><span class="hide-sm">Respaldo</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card" id="card-form">
+    <div class="card-head">
+      <div class="head-ic"><svg class="ic"><use href="#i-plane"/></svg></div>
+      <div>
+        <h2 id="form-titulo">Nuevo registro de vuelo</h2>
+        <p class="sub" id="form-sub">Cargá los datos del vuelo y guardalos en el historial.</p>
+      </div>
+    </div>
+    <form id="form" class="grid-form" autocomplete="off">
+      <div class="field">
+        <label for="numero_vuelo">N° Vuelo *</label>
+        <input id="numero_vuelo" name="numero_vuelo" required placeholder="Ej: 001">
+      </div>
+      <div class="field">
+        <label for="campo">Campo *</label>
+        <input id="campo" name="campo" required placeholder="Nombre del campo" list="dl-campo">
+      </div>
+      <div class="field">
+        <label for="maleza_objetivo">Maleza Objetivo</label>
+        <textarea id="maleza_objetivo" name="maleza_objetivo" rows="2" placeholder="Ej: Sorgo de alepo"></textarea>
+      </div>
+      <div class="field">
+        <label for="superficie_hectareas">Superficie (ha)</label>
+        <input id="superficie_hectareas" name="superficie_hectareas" inputmode="decimal" placeholder="Ej: 50" data-decimal>
+      </div>
+      <div class="field">
+        <label for="cultivo">Cultivo</label>
+        <input id="cultivo" name="cultivo" placeholder="Ej: Soja" list="dl-cultivo">
+      </div>
+      <div class="field">
+        <label for="dosis">Dosis</label>
+        <textarea id="dosis" name="dosis" rows="2" placeholder="Ej: 1.5 L/ha"></textarea>
+      </div>
+      <div class="field">
+        <label for="volumen">Volumen (L/ha)</label>
+        <input id="volumen" name="volumen" inputmode="decimal" placeholder="Ej: 75" data-decimal>
+      </div>
+      <div class="field">
+        <label for="dron">Dron</label>
+        <textarea id="dron" name="dron" rows="2" placeholder="Modelo del dron"></textarea>
+      </div>
+      <div class="field">
+        <label for="clima">Clima</label>
+        <textarea id="clima" name="clima" rows="2" placeholder="Ej: Soleado, 24°C"></textarea>
+      </div>
+      <div class="field">
+        <label for="fecha">Fecha *</label>
+        <input id="fecha" name="fecha" type="date" required>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-outline" id="btn-cancelar" hidden>Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="btn-guardar">
+          <svg class="ic"><use href="#i-save"/></svg><span>Guardar registro</span>
+        </button>
+      </div>
+    </form>
+    <datalist id="dl-campo"></datalist>
+    <datalist id="dl-cultivo"></datalist>
+  </section>
+
+  <section class="card" id="card-historial">
+    <div class="card-head hist-head">
+      <div>
+        <h2>Historial</h2>
+        <p class="sub" id="hist-count">0 registro(s) guardado(s)</p>
+      </div>
+      <button type="button" class="btn btn-primary" id="btn-pdf-todos" disabled>
+        <svg class="ic"><use href="#i-file-down"/></svg><span id="pdf-todos-label">Descargar PDF</span>
+      </button>
+    </div>
+    <div class="search" role="search">
+      <div class="sel">
+        <label for="filtro" class="sr-only">Buscar en</label>
+        <select id="filtro">
+          <option value="todos">Todo</option>
+          <option value="numero_vuelo">N° Vuelo</option>
+          <option value="campo">Campo</option>
+          <option value="cultivo">Cultivo</option>
+          <option value="maleza_objetivo">Maleza</option>
+          <option value="dosis">Dosis</option>
+          <option value="dron">Dron</option>
+          <option value="clima">Clima</option>
+          <option value="fecha">Fecha</option>
+        </select>
+        <svg class="ic"><use href="#i-chevron"/></svg>
+      </div>
+      <div class="search-box">
+        <svg class="ic"><use href="#i-search"/></svg>
+        <label for="q" class="sr-only">Buscar</label>
+        <input id="q" type="search" placeholder="Buscar…" autocomplete="off" enterkeyhint="search">
+        <button type="button" class="clear" id="btn-limpiar" aria-label="Limpiar búsqueda" hidden>
+          <svg class="ic"><use href="#i-x"/></svg>
+        </button>
+      </div>
+    </div>
+    <div id="lista"></div>
+  </section>
+</main>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<dialog id="dlg-respaldo" aria-labelledby="respaldo-titulo">
+  <div class="dlg-head">
+    <h2 id="respaldo-titulo">Respaldo de datos</h2>
+    <button type="button" class="btn btn-ghost btn-sm btn-borrar" data-cerrar aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <p>Tus registros se guardan <strong>solo en este dispositivo</strong> (<span id="respaldo-count">0 registros</span>). Exportá un respaldo para no perderlos o para pasarlos a otro celular o computadora.</p>
+  <div class="dlg-acciones">
+    <button type="button" class="btn btn-primary" id="btn-exportar"><svg class="ic"><use href="#i-download"/></svg>Exportar respaldo</button>
+    <button type="button" class="btn btn-outline" id="btn-importar"><svg class="ic"><use href="#i-upload"/></svg>Importar respaldo</button>
+    <input type="file" id="archivo-importar" accept=".json,application/json" hidden>
+  </div>
+  <p class="nota">Al importar, los registros se suman a los que ya tenés. Si un registro ya existe, se actualiza.</p>
+</dialog>
+
+<dialog id="dlg-instalar" aria-labelledby="instalar-titulo">
+  <div class="dlg-head">
+    <h2 id="instalar-titulo">Instalar en el celular</h2>
+    <button type="button" class="btn btn-ghost btn-sm btn-borrar" data-cerrar aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div id="instalar-ios" hidden>
+    <ol>
+      <li>Abrí esta página en <strong>Safari</strong>.</li>
+      <li>Tocá <strong>Compartir</strong> <svg class="ic inline-ic"><use href="#i-share"/></svg>.</li>
+      <li>Elegí <strong>Agregar a pantalla de inicio</strong>.</li>
+      <li>Abrí la app desde el ícono <strong>Vuelos</strong>.</li>
+    </ol>
+    <p class="nota">En iPhone la app instalada guarda sus datos aparte de Safari: cargá los vuelos siempre desde el ícono.</p>
+  </div>
+  <div id="instalar-otros">
+    <ol>
+      <li>Abrí esta página en <strong>Chrome</strong>.</li>
+      <li>Tocá el menú <strong>⋮</strong>.</li>
+      <li>Elegí <strong>Instalar app</strong> o <strong>Agregar a pantalla principal</strong>.</li>
+    </ol>
+  </div>
+  <p class="nota">Una vez instalada funciona sin internet: podés cargar vuelos, buscar en el historial y generar PDF en el campo.</p>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>
