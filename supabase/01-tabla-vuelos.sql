@@ -5,6 +5,7 @@ create table if not exists public.vuelos (
   id                   text primary key,
   user_id              uuid not null default auth.uid() references auth.users (id) on delete cascade,
   numero_vuelo         text not null default '',
+  cliente              text not null default '',
   campo                text not null default '',
   maleza_objetivo      text not null default '',
   superficie_hectareas numeric,
@@ -19,6 +20,9 @@ create table if not exists public.vuelos (
   deleted_at           timestamptz,
   server_updated_at    timestamptz not null default now()
 );
+
+-- Para tablas creadas antes de que existiera Cliente.
+alter table public.vuelos add column if not exists cliente text not null default '';
 
 create index if not exists vuelos_sync_idx on public.vuelos (user_id, server_updated_at);
 
@@ -66,3 +70,6 @@ create policy "Editar mis vuelos" on public.vuelos
 revoke all on public.vuelos from anon;
 revoke delete, truncate on public.vuelos from authenticated;
 grant select, insert, update on public.vuelos to authenticated;
+
+-- Avisa a la API que la tabla cambió, para que la reconozca enseguida.
+notify pgrst, 'reload schema';

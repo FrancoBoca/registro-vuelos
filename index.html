@@ -135,6 +135,11 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
   border:0;border-radius:6px;background:transparent;color:var(--muted-fg);cursor:pointer}
 .clear:hover{background:var(--muted);color:var(--fg)}
 
+.total-ha{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;padding:12px 16px;border-radius:10px;background:var(--muted)}
+.total-ha span{font-weight:500}
+.total-ha small{display:block;font-size:12px;color:var(--muted-fg)}
+.total-ha strong{font-size:20px;font-weight:600;white-space:nowrap}
+
 .grid-reg{display:grid;grid-template-columns:1fr;gap:16px}
 @media (min-width:768px){.grid-reg{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .reg{min-width:0;padding:16px;background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow)}
@@ -146,6 +151,7 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 .reg-fecha .ic{width:14px;height:14px}
 .reg-acciones{display:flex;gap:4px;flex:none}
 .reg dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:0}
+.reg dl .ancho{grid-column:1/-1}
 .reg dt{font-size:12px;color:var(--muted-fg)}
 .reg dd{margin:0;font-weight:500;white-space:pre-wrap;overflow-wrap:anywhere}
 mark{background:var(--mark);color:var(--mark-fg);border-radius:3px;padding:0 1px}
@@ -258,6 +264,10 @@ dialog li strong,dialog p strong{color:var(--fg);font-weight:600}
         <input id="numero_vuelo" name="numero_vuelo" required placeholder="Ej: 001">
       </div>
       <div class="field">
+        <label for="cliente">Cliente</label>
+        <input id="cliente" name="cliente" placeholder="Nombre del cliente" list="dl-cliente">
+      </div>
+      <div class="field">
         <label for="campo">Campo *</label>
         <input id="campo" name="campo" required placeholder="Nombre del campo" list="dl-campo">
       </div>
@@ -300,6 +310,7 @@ dialog li strong,dialog p strong{color:var(--fg);font-weight:600}
         </button>
       </div>
     </form>
+    <datalist id="dl-cliente"></datalist>
     <datalist id="dl-campo"></datalist>
     <datalist id="dl-cultivo"></datalist>
   </section>
@@ -328,6 +339,7 @@ dialog li strong,dialog p strong{color:var(--fg);font-weight:600}
         <select id="filtro">
           <option value="todos">Todo</option>
           <option value="numero_vuelo">N° Vuelo</option>
+          <option value="cliente">Cliente</option>
           <option value="campo">Campo</option>
           <option value="cultivo">Cultivo</option>
           <option value="maleza_objetivo">Maleza</option>
@@ -346,6 +358,13 @@ dialog li strong,dialog p strong{color:var(--fg);font-weight:600}
           <svg class="ic"><use href="#i-x"/></svg>
         </button>
       </div>
+    </div>
+    <div class="total-ha" id="total-ha" aria-live="polite" hidden>
+      <div>
+        <span id="total-ha-label">Superficie total</span>
+        <small id="total-ha-nota"></small>
+      </div>
+      <strong id="total-ha-valor">0 ha</strong>
     </div>
     <div id="lista"></div>
   </section>

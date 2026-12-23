@@ -7,13 +7,14 @@
 
 const Sync = (() => {
   // Datos públicos del proyecto: la seguridad la dan los permisos (RLS) de la tabla.
-  const URL_BASE = 'https://iigrmtktxyojlgotkgwo.supabase.co';
-  const CLAVE_PUBLICA = 'sb_publishable_lZlM88Ux_kgTDdBInZcprA_25Td_DHp';
+  const URL_BASE = 'https://jwhstwalvzobdbbxeeig.supabase.co';
+  const CLAVE_PUBLICA = 'sb_publishable_216iGpEm_-W2DaZCSAT-rg_55Ax5fol';
 
+  const CLAVE_PROYECTO = 'registro-vuelos:proyecto';
   const CLAVE_SESION = 'registro-vuelos:sesion';
   const CLAVE_CURSOR = 'registro-vuelos:cursor';
   const CLAVE_ULTIMA = 'registro-vuelos:ultima-sync';
-  const COLUMNAS_TEXTO = ['numero_vuelo', 'campo', 'maleza_objetivo', 'cultivo', 'dosis', 'dron', 'clima'];
+  const COLUMNAS_TEXTO = ['numero_vuelo', 'cliente', 'campo', 'maleza_objetivo', 'cultivo', 'dosis', 'dron', 'clima'];
   const COLUMNAS_NUMERO = ['superficie_hectareas', 'volumen'];
   const LOTE_SUBIDA = 200;
   const LOTE_BAJADA = 1000;
@@ -197,7 +198,10 @@ const Sync = (() => {
         if (subidos || bajados) await recargarDesdeDB();
       } catch (err) {
         console.warn('Sincronización:', err);
-        ultimoError = err.message || String(err);
+        // PGRST204: la tabla todavía no tiene una de las columnas que manda la app.
+        ultimoError = err.codigo === 'PGRST204'
+          ? 'A la tabla de Supabase le falta la columna Cliente. Corré supabase/01-tabla-vuelos.sql en el SQL Editor. Los vuelos siguen guardados en este dispositivo.'
+          : err.message || String(err);
         if (fase !== 'vencida') fase = err.status ? 'error' : 'sin-red';
       } finally {
         enCurso = null;
@@ -381,8 +385,20 @@ const Sync = (() => {
     }, CADA_MS);
   }
 
+  // Si la app pasó a usar otra base, la sesión y lo marcado como subido eran de la anterior:
+  // se olvidan para que todos los vuelos de este dispositivo se suban a la nueva.
+  async function revisarProyecto() {
+    if (leer(CLAVE_PROYECTO) === URL_BASE) return;
+    await DB.olvidarSubidas();
+    sesion = null;
+    for (const clave of [CLAVE_SESION, CLAVE_CURSOR, CLAVE_ULTIMA]) escribir(clave, null);
+    escribir(CLAVE_PROYECTO, URL_BASE);
+    await recargarDesdeDB();
+  }
+
   async function iniciar() {
     conectarInterfaz();
+    await revisarProyecto();
     await contarPendientes();
     actualizarUI();
     if (sesion) {

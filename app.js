@@ -3,10 +3,13 @@
 'use strict';
 
 // ---------- Campos ----------
-const CAMPOS_FORM = ['numero_vuelo', 'campo', 'maleza_objetivo', 'superficie_hectareas', 'cultivo', 'dosis', 'volumen', 'dron', 'clima', 'fecha'];
+const CAMPOS_FORM = ['numero_vuelo', 'cliente', 'campo', 'maleza_objetivo', 'superficie_hectareas', 'cultivo', 'dosis', 'volumen', 'dron', 'clima', 'fecha'];
 const CAMPOS_NUMERO = ['superficie_hectareas', 'volumen'];
+// Campos que sugieren los valores ya cargados (cada uno tiene su datalist en index.html).
+const CAMPOS_SUGERIDOS = ['cliente', 'campo', 'cultivo'];
 
 const CAMPOS_TARJETA = [
+  { key: 'cliente', label: 'Cliente', ancho: true },
   { key: 'campo', label: 'Campo' },
   { key: 'maleza_objetivo', label: 'Maleza Objetivo' },
   { key: 'superficie_hectareas', label: 'Superficie (ha)' },
@@ -17,8 +20,10 @@ const CAMPOS_TARJETA = [
   { key: 'clima', label: 'Clima' },
 ];
 
-// Mismo orden que el PDF original: los 4 primeros van en la columna izquierda, los 4 últimos en la derecha.
+// Mismo orden que el PDF original, con Cliente adelante: los 5 primeros van en la columna izquierda, los 4 últimos en la derecha.
+const PDF_COLUMNA_IZQ = 5;
 const CAMPOS_PDF = [
+  { key: 'cliente', label: 'Cliente' },
   { key: 'campo', label: 'Campo' },
   { key: 'maleza_objetivo', label: 'Maleza Objetivo' },
   { key: 'superficie_hectareas', label: 'Superficie (ha)' },
@@ -32,6 +37,7 @@ const CAMPOS_PDF = [
 const PLACEHOLDER_BUSQUEDA = {
   todos: 'Buscar…',
   numero_vuelo: 'Buscar por N° de vuelo…',
+  cliente: 'Buscar por cliente…',
   campo: 'Buscar por campo…',
   cultivo: 'Buscar por cultivo…',
   maleza_objetivo: 'Buscar por maleza…',
@@ -79,6 +85,17 @@ const DB = (() => {
           if (actual && actual.updated_date === r.updated_date) s.put({ ...actual, _subido: r.updated_date });
         };
       }
+    }),
+    // Vuelve a dejar todos los vuelos como pendientes de subir.
+    olvidarSubidas: () => operar('readwrite', s => {
+      const req = s.openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) return;
+        const { _subido, ...r } = cursor.value;
+        if (_subido) cursor.update(r);
+        cursor.continue();
+      };
     }),
     // Para cada vuelo remoto, decidir(local, remoto) devuelve lo que hay que guardar o null para no tocarlo.
     fusionar: (remotos, decidir) => {
@@ -132,6 +149,18 @@ function parseDecimal(v) {
 
 function nombreArchivo(s) {
   return String(s).replace(/[\\/:*?"<>|\s]+/g, '-');
+}
+
+// Suma las hectáreas de una lista de vuelos y cuenta los que no tienen la superficie cargada.
+function sumarHectareas(lista) {
+  let suma = 0;
+  let sinDato = 0;
+  for (const r of lista) {
+    const n = parseDecimal(r.superficie_hectareas);
+    if (n == null || Number.isNaN(n)) sinDato++;
+    else suma += n;
+  }
+  return { total: Math.round(suma * 100) / 100, sinDato };
 }
 
 let toastTimer;
@@ -224,7 +253,7 @@ function marcar(texto, key) {
 function tarjeta(r) {
   const editando = estado.editando && estado.editando.id === r.id;
   const items = CAMPOS_TARJETA.map(c =>
-    `<div><dt>${c.label}</dt><dd>${vacio(r[c.key]) ? '-' : marcar(r[c.key], c.key)}</dd></div>`).join('');
+    `<div${c.ancho ? ' class="ancho"' : ''}><dt>${c.label}</dt><dd>${vacio(r[c.key]) ? '-' : marcar(r[c.key], c.key)}</dd></div>`).join('');
   const pendiente = typeof Sync !== 'undefined' && Sync.activo() && Sync.pendiente(r)
     ? `<span class="pend" title="Todavía no se subió a la nube">${icono('cloud-upload')}Pendiente</span>` : '';
   return `<article class="reg${editando ? ' reg-editando' : ''}" data-id="${esc(r.id)}">
@@ -254,6 +283,12 @@ function render() {
   $('#btn-pdf-todos').disabled = estado.cargando || lista.length === 0;
   $('#pdf-todos-label').textContent = hayFiltro && lista.length ? `Descargar PDF (${lista.length})` : 'Descargar PDF';
 
+  const { total: hectareas, sinDato } = sumarHectareas(lista);
+  $('#total-ha').hidden = estado.cargando || !lista.length;
+  $('#total-ha-label').textContent = hayFiltro ? `Superficie de estos ${lista.length} vuelo(s)` : 'Superficie total';
+  $('#total-ha-valor').textContent = `${hectareas} ha`;
+  $('#total-ha-nota').textContent = sinDato ? `${sinDato} vuelo(s) sin superficie cargada` : '';
+
   const cont = $('#lista');
   if (estado.cargando) {
     cont.innerHTML = '<div class="vacio"><div class="spinner"></div></div>';
@@ -268,7 +303,7 @@ function render() {
 }
 
 function actualizarSugerencias() {
-  for (const k of ['campo', 'cultivo']) {
+  for (const k of CAMPOS_SUGERIDOS) {
     const valores = [...new Set(estado.registros.map(r => String(r[k] || '').trim()).filter(Boolean))]
       .sort((a, b) => a.localeCompare(b, 'es'));
     $(`#dl-${k}`).innerHTML = valores.map(v => `<option value="${esc(v)}"></option>`).join('');
@@ -411,7 +446,8 @@ function crearPdf(registros, titulo, detalle) {
   doc.setFontSize(10);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(100);
-  doc.text(`Total de registros: ${registros.length}`, 14, y);
+  const resumen = `Total de registros: ${registros.length}`;
+  doc.text(registros.length > 1 ? `${resumen}  ·  Superficie total: ${sumarHectareas(registros).total} ha` : resumen, 14, y);
   if (detalle) {
     y += 5;
     doc.text(doc.splitTextToSize(detalle, ancho)[0], 14, y);
@@ -422,10 +458,9 @@ function crearPdf(registros, titulo, detalle) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
     const lineas = CAMPOS_PDF.map(c => doc.splitTextToSize(texto(r[c.key]), anchoValor));
-    const altoCampo = i => lineas[i].length * 4.5 + 2.5;
-    const izq = [0, 1, 2, 3].reduce((s, i) => s + altoCampo(i), 0);
-    const der = [4, 5, 6, 7].reduce((s, i) => s + altoCampo(i), 0);
-    const alto = 20 + Math.max(izq, der) + 4;
+    const altos = lineas.map(l => l.length * 4.5 + 2.5);
+    const sumar = lista => lista.reduce((s, a) => s + a, 0);
+    const alto = 20 + Math.max(sumar(altos.slice(0, PDF_COLUMNA_IZQ)), sumar(altos.slice(PDF_COLUMNA_IZQ))) + 4;
     if (y + alto > altoPag - 14) { doc.addPage(); y = 14; }
 
     doc.setDrawColor(210);
@@ -445,7 +480,7 @@ function crearPdf(registros, titulo, detalle) {
     let yIzq = y + 23;
     let yDer = y + 23;
     CAMPOS_PDF.forEach((c, i) => {
-      const esIzq = i < 4;
+      const esIzq = i < PDF_COLUMNA_IZQ;
       const x = esIzq ? 18 : 14 + columna + 8 + 4;
       const yy = esIzq ? yIzq : yDer;
       doc.setFont('helvetica', 'bold');
@@ -455,7 +490,7 @@ function crearPdf(registros, titulo, detalle) {
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(30);
       doc.text(lineas[i], x + 34, yy);
-      if (esIzq) yIzq += altoCampo(i); else yDer += altoCampo(i);
+      if (esIzq) yIzq += altos[i]; else yDer += altos[i];
     });
     y += alto + 5;
   });
@@ -550,7 +585,7 @@ $('#filtro').addEventListener('change', e => {
   estado.filtro = e.target.value;
   const q = $('#q');
   q.placeholder = PLACEHOLDER_BUSQUEDA[estado.filtro];
-  if (estado.filtro === 'campo' || estado.filtro === 'cultivo') q.setAttribute('list', `dl-${estado.filtro}`);
+  if (CAMPOS_SUGERIDOS.includes(estado.filtro)) q.setAttribute('list', `dl-${estado.filtro}`);
   else q.removeAttribute('list');
   render();
 });
@@ -604,9 +639,11 @@ $('#archivo-importar').addEventListener('change', async e => {
     return;
   }
   const lista = Array.isArray(json) ? json : Array.isArray(json && json.registros) ? json.registros : [];
+  // Los respaldos anteriores a la v4 no traen Cliente: se conserva el que ya esté cargado acá.
+  const clientes = new Map(estado.registros.map(r => [r.id, r.cliente]));
   let limpios = lista
     .filter(x => x && typeof x === 'object' && (x.numero_vuelo || x.campo))
-    .map(limpiarRegistro);
+    .map(x => limpiarRegistro('cliente' in x ? x : { ...x, cliente: clientes.get(String(x.id)) }));
   if (!limpios.length) { toast('No se encontraron registros en el archivo', 'error'); return; }
   const conflictos = editadosDespues(limpios);
   if (conflictos.length && !confirm(`${conflictos.length} vuelo(s) de este dispositivo se editaron después de hacer el respaldo.\n\n`
