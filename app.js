@@ -573,15 +573,26 @@ function limpiarRegistro(x) {
   return r;
 }
 
-$('#btn-exportar').addEventListener('click', () => {
+function exportar() {
   if (!estado.registros.length) { toast('No hay registros para exportar', 'error'); return; }
   const registros = estado.registros.map(({ _subido, ...r }) => r);
   const datos = { app: 'registro-vuelos', version: 1, exportado: new Date().toISOString(), registros };
   const blob = new Blob([JSON.stringify(datos, null, 2)], { type: 'application/json' });
   entregarArchivo(blob, `respaldo-vuelos-${hoyISO()}.json`);
-});
+}
 
-$('#btn-importar').addEventListener('click', () => $('#archivo-importar').click());
+// Vuelos de este dispositivo que se editaron después de hacer el respaldo y quedaron distintos.
+function editadosDespues(importados) {
+  const locales = new Map(estado.registros.map(r => [r.id, r]));
+  return importados.filter(r => {
+    const local = locales.get(r.id);
+    return local && Date.parse(local.updated_date) > Date.parse(r.updated_date)
+      && CAMPOS_FORM.some(k => (local[k] ?? '') !== (r[k] ?? ''));
+  });
+}
+
+for (const id of ['#btn-exportar', '#btn-exportar-hist']) $(id).addEventListener('click', exportar);
+for (const id of ['#btn-importar', '#btn-importar-hist']) $(id).addEventListener('click', () => $('#archivo-importar').click());
 
 $('#archivo-importar').addEventListener('change', async e => {
   const archivo = e.target.files[0];
@@ -593,10 +604,16 @@ $('#archivo-importar').addEventListener('change', async e => {
     return;
   }
   const lista = Array.isArray(json) ? json : Array.isArray(json && json.registros) ? json.registros : [];
-  const limpios = lista
+  let limpios = lista
     .filter(x => x && typeof x === 'object' && (x.numero_vuelo || x.campo))
     .map(limpiarRegistro);
   if (!limpios.length) { toast('No se encontraron registros en el archivo', 'error'); return; }
+  const conflictos = editadosDespues(limpios);
+  if (conflictos.length && !confirm(`${conflictos.length} vuelo(s) de este dispositivo se editaron después de hacer el respaldo.\n\n`
+    + 'Aceptar: reemplazarlos por los del archivo.\nCancelar: conservar los de este dispositivo. El resto se importa igual.')) {
+    limpios = limpios.filter(r => !conflictos.includes(r));
+    if (!limpios.length) { toast('No se cambió nada: se conservaron los de este dispositivo'); return; }
+  }
   // Lo importado pasa a ser la versión más nueva, así también reemplaza a la de la nube.
   const ahora = new Date().toISOString();
   limpios.forEach(r => { r.updated_date = ahora; });

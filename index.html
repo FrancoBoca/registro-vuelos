@@ -122,6 +122,7 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 
 /* Historial */
 .hist-head{justify-content:space-between;flex-wrap:wrap;margin-bottom:16px}
+.hist-acciones{display:flex;flex-wrap:wrap;gap:8px}
 .search{display:flex;gap:8px;margin-bottom:16px}
 .sel{position:relative;flex:none;max-width:45%}
 .sel select{-webkit-appearance:none;appearance:none;padding-right:34px;cursor:pointer;font-weight:500}
@@ -183,7 +184,8 @@ dialog li strong,dialog p strong{color:var(--fg);font-weight:600}
   .card{padding:16px}
   .brand h1{font-size:16px}
   .hide-sm,.sync-txt{display:none}
-  .hist-head .btn{width:100%}
+  .hist-acciones{display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .hist-acciones .btn-primary{grid-column:1/-1}
   .reg-head{flex-wrap:wrap}
   .reg-acciones{width:100%}
   .reg-acciones .btn{flex:1;height:38px}
@@ -308,9 +310,17 @@ dialog li strong,dialog p strong{color:var(--fg);font-weight:600}
         <h2>Historial</h2>
         <p class="sub" id="hist-count">0 registro(s) guardado(s)</p>
       </div>
-      <button type="button" class="btn btn-primary" id="btn-pdf-todos" disabled>
-        <svg class="ic"><use href="#i-file-down"/></svg><span id="pdf-todos-label">Descargar PDF</span>
-      </button>
+      <div class="hist-acciones">
+        <button type="button" class="btn btn-outline" id="btn-exportar-hist" title="Guardar todos los vuelos en un archivo">
+          <svg class="ic"><use href="#i-download"/></svg>Exportar
+        </button>
+        <button type="button" class="btn btn-outline" id="btn-importar-hist" title="Cargar vuelos desde un archivo exportado">
+          <svg class="ic"><use href="#i-upload"/></svg>Importar
+        </button>
+        <button type="button" class="btn btn-primary" id="btn-pdf-todos" disabled>
+          <svg class="ic"><use href="#i-file-down"/></svg><span id="pdf-todos-label">Descargar PDF</span>
+        </button>
+      </div>
     </div>
     <div class="search" role="search">
       <div class="sel">
@@ -354,7 +364,7 @@ dialog li strong,dialog p strong{color:var(--fg);font-weight:600}
     <button type="button" class="btn btn-outline" id="btn-importar"><svg class="ic"><use href="#i-upload"/></svg>Importar respaldo</button>
     <input type="file" id="archivo-importar" accept=".json,application/json" hidden>
   </div>
-  <p class="nota">Al importar, los registros se suman a los que ya tenés. Si un registro ya existe, se actualiza.</p>
+  <p class="nota">Al importar, los registros se suman a los que ya tenés. Si un registro ya existe, se actualiza; si lo editaste después de hacer el respaldo, te pregunta antes de reemplazarlo.</p>
 </dialog>
 
 <dialog id="dlg-instalar" aria-labelledby="instalar-titulo">
